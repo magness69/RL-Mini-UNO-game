@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini-Uno RL</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="layout">
+  <section class="game-column">
+    <div class="status-bar">
+      <span id="status-text" class="status-text"></span>
+      <span id="turn-info" class="turn-info"></span>
+    </div>
+
+    <div class="table-wrap">
+      <div class="table-felt">
+        <div id="block-p1" class="seat seat-top">
+          <div id="plate-p1" class="name-plate">
+            <span id="p1-label" class="plate-name">Opponent</span>
+            <span id="hand-p1-count" class="hand-count"></span>
+          </div>
+          <div id="hand-p1" class="hand hand-p1"></div>
+        </div>
+
+        <div class="table-center">
+          <div class="pile draw-pile">
+            <div id="draw-deck" class="draw-deck" title="Draw a card">
+              <div class="card card-back deck-card">
+                <span class="card-value">RL</span>
+              </div>
+            </div>
+            <div id="deck-count" class="deck-count"></div>
+          </div>
+
+          <div class="center-info">
+            <div class="top-color">Color: <span id="top-color" class="color-chip"></span></div>
+          </div>
+
+          <div id="discard-pile" class="pile discard-pile">
+            <div id="older-discards" class="older-discards"></div>
+            <div id="top-card" class="top-card card"></div>
+          </div>
+        </div>
+
+        <div id="wild-picker" class="wild-picker hidden">
+          <span class="wild-label">Choose wild color:</span>
+          <div class="color-buttons"></div>
+        </div>
+
+        <div id="message" class="message"></div>
+
+        <div id="block-p0" class="seat seat-bottom">
+          <div id="plate-p0" class="name-plate">
+            <span class="plate-name">Agent</span>
+            <span id="hand-p0-count" class="hand-count"></span>
+          </div>
+          <div id="hand-p0" class="hand hand-p0"></div>
+        </div>
+      </div>
+    </div>
+
+    <details id="q-panel" class="q-panel" open>
+      <summary class="q-summary">Q-values <span id="q-state" class="q-state"></span></summary>
+      <div id="q-badges" class="q-badges"></div>
+    </details>
+  </section>
+
+  <aside id="controls" class="sidebar">
+    <div class="buttons">
+      <button id="btn-play" class="btn btn-play">Play</button>
+      <button id="btn-step" class="btn btn-step">Step</button>
+      <button id="btn-train-1000" class="btn btn-train">Train 1000</button>
+      <button id="btn-train-10000" class="btn btn-train">Train 10000</button>
+      <button id="btn-reset-agent" class="btn btn-reset">Reset Agent</button>
+      <button id="btn-human" class="btn btn-human">Play vs AI</button>
+      <button id="btn-reset-game" class="btn btn-new-game hidden">New game</button>
+    </div>
+
+    <div class="stats">
+      <span class="stat"><span class="stat-label">Episodes</span> <span id="stat-episodes" class="stat-value">0</span></span>
+      <span class="stat"><span class="stat-label">Wins</span> <span id="stat-wins" class="stat-value">0</span></span>
+      <span class="stat"><span class="stat-label">Losses</span> <span id="stat-losses" class="stat-value">0</span></span>
+      <span class="stat"><span class="stat-label">Win rate</span> <span id="stat-winrate" class="stat-value">–</span></span>
+      <span class="stat"><span class="stat-label">ε</span> <span id="stat-epsilon" class="stat-value">–</span></span>
+    </div>
+
+    <div class="chart-panel">
+      <canvas id="chart" class="chart" width="360" height="180"></canvas>
+    </div>
+
+    <div class="controls">
+      <div class="control-row">
+        <label for="cfg-colors">Colors</label>
+        <select id="cfg-colors">
+          <option value="3">3</option>
+          <option value="4">4</option>
+        </select>
+      </div>
+      <div class="control-row">
+        <label for="cfg-specials">Special cards</label>
+        <input id="cfg-specials" type="checkbox">
+      </div>
+      <div class="control-row">
+        <label for="cfg-hand-size">Hand size</label>
+        <input id="cfg-hand-size" type="number" min="1" max="10" step="1">
+      </div>
+      <div class="control-row">
+        <label for="cfg-top-color">Include top color</label>
+        <input id="cfg-top-color" type="checkbox">
+      </div>
+      <div class="control-row">
+        <label for="cfg-opponent">Opponent</label>
+        <select id="cfg-opponent">
+          <option value="random">random</option>
+          <option value="greedy">greedy</option>
+          <option value="self">self</option>
+        </select>
+      </div>
+      <div class="control-row">
+        <label for="cfg-algorithm">Algorithm</label>
+        <select id="cfg-algorithm">
+          <option value="qlearning">Q-Learning</option>
+          <option value="sarsa">SARSA</option>
+          <option value="mc">Monte Carlo</option>
+        </select>
+      </div>
+      <div class="control-row">
+        <label for="cfg-alpha">Alpha</label>
+        <input id="cfg-alpha" type="number" step="0.01" min="0" max="1">
+      </div>
+      <div class="control-row">
+        <label for="cfg-gamma">Gamma</label>
+        <input id="cfg-gamma" type="number" step="0.01" min="0" max="1">
+      </div>
+      <div class="control-row">
+        <label for="cfg-epsilon">Epsilon</label>
+        <input id="cfg-epsilon" type="number" step="0.01" min="0" max="1">
+      </div>
+      <div class="control-row">
+        <label for="cfg-epsilon-decay">Epsilon decay</label>
+        <input id="cfg-epsilon-decay" type="number" step="0.0001" min="0" max="1">
+      </div>
+      <div class="control-row">
+        <label for="cfg-rw-win">Reward win</label>
+        <input id="cfg-rw-win" type="number" step="1">
+      </div>
+      <div class="control-row">
+        <label for="cfg-rw-loss">Reward loss</label>
+        <input id="cfg-rw-loss" type="number" step="1">
+      </div>
+      <div class="control-row">
+        <label for="cfg-rw-step">Reward step</label>
+        <input id="cfg-rw-step" type="number" step="0.05">
+      </div>
+      <div class="control-row">
+        <label for="cfg-rw-shed">Reward shed</label>
+        <input id="cfg-rw-shed" type="number" step="0.05">
+      </div>
+    </div>
+  </aside>
+</main>
+
+<script src="env.js"></script>
+<script src="agent.js"></script>
+<script src="renderer.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

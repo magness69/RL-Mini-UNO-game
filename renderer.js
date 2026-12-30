@@ -1,0 +1,557 @@
+(function (root) {
+  const M = (root.MiniUno = root.MiniUno || {});
+  const $ = id => document.getElementById(id);
+  const ACTIONS = M.ACTIONS || [];
+  const COLORS = M.COLORS || ['R', 'B', 'G', 'Y'];
+  const COLOR_NAMES = { R: 'Red', B: 'Blue', G: 'Green', Y: 'Yellow', W: 'Wild' };
+  const CHART_WINDOW = 500;
+  const CHART_START = 100;
+  const FLY_MS = 500;
+  const TYPE_CLASS = { num: 'card-num', skip: 'card-skip', draw2: 'card-draw2', wild: 'card-wild' };
+
+  function cardLabel(card) {
+    if (card.type === 'num') return String(card.value);
+    if (card.type === 'skip') return 'SKIP';
+    if (card.type === 'draw2') return '+2';
+    if (card.type === 'wild') return 'WILD';
+    return card.type;
+  }
+
+  function cornerLabel(card) {
+    if (card.type === 'num') return String(card.value);
+    if (card.type === 'skip') return 'S';
+    if (card.type === 'draw2') return '+2';
+    if (card.type === 'wild') return 'W';
+    return card.type;
+  }
+
+  function cardName(card) {
+    if (card.type === 'num') return String(card.value);
+    if (card.type === 'skip') return 'Skip';
+    if (card.type === 'draw2') return '+2';
+    if (card.type === 'wild') return 'Wild';
+    return card.type;
+  }
+
+  function actionLabel(a) {
+    return a.replace('PLAY_', '').toLowerCase();
+  }
+
+  function span(className, text) {
+    const el = document.createElement('span');
+    el.className = className;
+    el.textContent = text;
+    return el;
+  }
+
+  function cardEl(card, extraClass) {
+    const el = document.createElement('div');
+    el.className = 'card card-' + card.color + ' ' + (TYPE_CLASS[card.type] || '') +
+      (extraClass ? ' ' + extraClass : '');
+    el.appendChild(span('card-shape', ''));
+    el.appendChild(span('card-corner card-corner-tl', cornerLabel(card)));
+    el.appendChild(span('card-corner card-corner-br', cornerLabel(card)));
+    el.appendChild(span('card-value', cardLabel(card)));
+    return el;
+  }
+
+  function cardBackEl(extraClass) {
+    const el = document.createElement('div');
+    el.className = 'card card-back' + (extraClass ? ' ' + extraClass : '');
+    el.appendChild(span('card-value', 'RL'));
+    return el;
+  }
+
+  function describeMove(move, humanMode) {
+    const name = move.player === 0 ? 'Agent' : (humanMode ? 'You' : 'Opponent');
+    if (move.action === 'DRAW') return name + ' drew a card' + (move.drawn ? '' : ' (deck empty)');
+    if (move.card.type === 'wild') return name + ' played Wild';
+    return name + ' played ' + COLOR_NAMES[move.card.color] + ' ' + cardName(move.card);
+  }
+
+  class Renderer {
+    constructor() {
+      this.topCard = $('top-card');
+      this.olderDiscards = $('older-discards');
+      this.drawDeck = $('draw-deck');
+      this.topColor = $('top-color');
+      this.deckCount = $('deck-count');
+      this.handP0 = $('hand-p0');
+      this.handP1 = $('hand-p1');
+      this.handP0Count = $('hand-p0-count');
+      this.handP1Count = $('hand-p1-count');
+      this.p1Label = $('p1-label');
+      this.plateP0 = $('plate-p0');
+      this.plateP1 = $('plate-p1');
+      this.blockP0 = $('block-p0');
+      this.blockP1 = $('block-p1');
+      this.message = $('message');
+      this.statusText = $('status-text');
+      this.turnInfo = $('turn-info');
+      this.qPanel = $('q-panel');
+      this.qBadges = $('q-badges');
+      this.qState = $('q-state');
+      this.statEpisodes = $('stat-episodes');
+      this.statWins = $('stat-wins');
+      this.statLosses = $('stat-losses');
+      this.statWinrate = $('stat-winrate');
+      this.statEpsilon = $('stat-epsilon');
+      this.chart = $('chart');
+      this.wildPicker = $('wild-picker');
+      this.controls = $('controls');
+      this.btnPlay = $('btn-play');
+      this.btnResetGame = $('btn-reset-game');
+      this.lastMoveKey = null;
+      this.lastHumanMode = null;
+      this.flyEl = null;
+      this.flyTimer = null;
+      this.flyingPlay = false;
+      this.flyingCardId = null;
+      this.currentEnv = null;
+      this.currentView = null;
+      this.drawHandler = null;
+      if (this.drawDeck) {
+        this.drawDeck.addEventListener('click', () => {
+          if (this.drawDeck.classList.contains('can-draw') && this.drawHandler) this.drawHandler();
+        });
+      }
+    }
+
+    render(env, agent, view) {
+      this.currentEnv = env;
+      this.currentView = view;
+      this.drawHandler = view.onDraw || null;
+      if (this.p1Label) this.p1Label.textContent = view.humanMode ? 'You' : 'Opponent';
+
+      if (this.lastHumanMode !== view.humanMode) {
+        this.cancelFly();
+        this.lastMoveKey = null;
+        this.lastHumanMode = view.humanMode;
+      }
+
+      const moves = view.moves || [];
+      const lastMove = moves.length ? moves[moves.length - 1] : null;
+      const key = lastMove ? this.moveKey(env, lastMove) : null;
+      if (key && key !== this.lastMoveKey) {
+        this.cancelFly();
+        this.startFly(env, view, lastMove);
+      } else if (!key) {
+        this.cancelFly();
+      }
+      this.lastMoveKey = key;
+
+      this.renderSeats(view);
+      this.renderPlates(env);
+      this.renderTop(env, view);
+      this.renderHands(env, view);
+      this.renderMessage(env, view);
+      this.renderQ(env, agent, view);
+      this.renderStats(agent);
+      this.renderChart(agent);
+      this.renderWildPicker(env, view);
+      this.renderText(view);
+      this.renderControls(view);
+    }
+
+    moveKey(env, move) {
+      return env.turnCount + '|' + move.player + '|' + move.action + '|' +
+        (move.card ? move.card.id : 'draw' + move.drawn);
+    }
+
+    renderSeats(view) {
+      if (this.blockP0 && this.blockP1) {
+        if (view.humanMode) {
+          this.blockP0.className = 'seat seat-top seat-agent';
+          this.blockP1.className = 'seat seat-bottom seat-human';
+        } else {
+          this.blockP0.className = 'seat seat-bottom seat-agent';
+          this.blockP1.className = 'seat seat-top';
+        }
+      }
+      const bottom = view.humanMode ? this.blockP1 : this.blockP0;
+      const bottomHand = view.humanMode ? this.handP1 : this.handP0;
+      if (this.message && bottom && bottom.insertBefore && this.message.parentNode !== bottom) {
+        bottom.insertBefore(this.message, bottomHand);
+      }
+    }
+
+    /* Card flight animation */
+
+    rect(el) {
+      if (!el || !el.getBoundingClientRect) return { left: 0, top: 0, width: 0, height: 0 };
+      return el.getBoundingClientRect();
+    }
+
+    cancelFly() {
+      if (this.flyTimer) clearTimeout(this.flyTimer);
+      this.flyTimer = null;
+      if (this.flyEl && this.flyEl.parentNode) this.flyEl.parentNode.removeChild(this.flyEl);
+      this.flyEl = null;
+      this.flyingPlay = false;
+      this.flyingCardId = null;
+    }
+
+    startFly(env, view, move) {
+      const isPlay = move.action !== 'DRAW';
+      if (!isPlay && !move.drawn) return;
+
+      const srcEl = isPlay
+        ? (move.player === 0 ? this.handP0 : this.handP1)
+        : this.drawDeck;
+      const dstEl = isPlay
+        ? this.topCard
+        : (move.player === 0 ? this.handP0 : this.handP1);
+
+      const sr = this.rect(srcEl);
+      const dr = this.rect(dstEl);
+      if ((!sr.width || !sr.height) && (!dr.width || !dr.height)) return;
+
+      const seatCard = isPlay && move.player === (view.humanMode ? 1 : 0);
+      const w0 = isPlay ? (seatCard ? 70 : 52) : 68;
+      const h0 = isPlay ? w0 * 1.4 : 96;
+      const w1 = dr.width || (isPlay ? 74 : 60);
+      const h1 = dr.height || (isPlay ? 104 : 84);
+
+      const wrap = document.createElement('div');
+      wrap.className = 'fly-card';
+      wrap.style.setProperty('--card-w', w0 + 'px');
+      wrap.style.setProperty('--card-h', h0 + 'px');
+      wrap.style.width = w0 + 'px';
+      wrap.style.height = h0 + 'px';
+      wrap.style.left = (sr.left + sr.width / 2) + 'px';
+      wrap.style.top = (sr.top + sr.height / 2) + 'px';
+
+      const card = isPlay ? cardEl(move.card) : cardBackEl();
+      card.classList.add('fly-card-inner');
+      wrap.appendChild(card);
+      document.body.appendChild(wrap);
+      this.flyEl = wrap;
+      this.flyingPlay = isPlay;
+      this.flyingCardId = isPlay && move.card ? move.card.id : null;
+
+      const tx = dr.left + dr.width / 2;
+      const ty = dr.top + dr.height / 2;
+      const raf = root.requestAnimationFrame || (fn => fn());
+      raf(() => {
+        if (this.flyEl !== wrap) return;
+        wrap.classList.add('flying');
+        wrap.style.left = tx + 'px';
+        wrap.style.top = ty + 'px';
+        wrap.style.width = w1 + 'px';
+        wrap.style.height = h1 + 'px';
+        wrap.style.setProperty('--card-w', w1 + 'px');
+        wrap.style.setProperty('--card-h', h1 + 'px');
+      });
+
+      this.flyTimer = setTimeout(() => {
+        if (this.flyEl === wrap && wrap.parentNode) wrap.parentNode.removeChild(wrap);
+        this.flyEl = null;
+        this.flyTimer = null;
+        const wasPlay = this.flyingPlay;
+        this.flyingPlay = false;
+        this.flyingCardId = null;
+        if (wasPlay && this.currentEnv) {
+          this.renderTop(this.currentEnv, this.currentView);
+          if (this.topCard) {
+            this.topCard.classList.remove('card-landed');
+            if (this.topCard.offsetWidth) { void this.topCard.offsetWidth; }
+            this.topCard.classList.add('card-landed');
+          }
+        }
+      }, FLY_MS + 20);
+    }
+
+    renderPlates(env) {
+      const active = env.hands && !env.done ? env.turn : -1;
+      this.plateP0.classList.toggle('active-turn', active === 0);
+      this.plateP1.classList.toggle('active-turn', active === 1);
+    }
+
+    renderTop(env, view) {
+      const hasGame = !!env.hands;
+      this.topCard.className = 'top-card card';
+      this.topCard.innerHTML = '';
+      if (this.olderDiscards) this.olderDiscards.innerHTML = '';
+      if (!hasGame) {
+        this.topColor.className = 'color-chip';
+        this.topColor.textContent = '–';
+        this.deckCount.textContent = '';
+        if (this.drawDeck) this.drawDeck.classList.remove('can-draw');
+        return;
+      }
+
+      let discards = env.discard;
+      if (this.flyingPlay && discards.length &&
+          discards[discards.length - 1].id === this.flyingCardId) {
+        discards = discards.slice(0, -1);
+      }
+
+      if (this.olderDiscards) {
+        const older = discards.slice(-4, -1);
+        older.forEach((card, i) => {
+          const el = cardEl(card, 'discard-under');
+          el.style.setProperty('--rot', ((i - 1) * (i % 2 ? 7 : -6)) + 'deg');
+          this.olderDiscards.appendChild(el);
+        });
+      }
+
+      const top = discards.length ? discards[discards.length - 1] : null;
+      if (top) {
+        this.topCard.className = 'top-card card card-' + top.color + ' ' + (TYPE_CLASS[top.type] || '');
+        this.topCard.appendChild(span('card-shape', ''));
+        this.topCard.appendChild(span('card-corner card-corner-tl', cornerLabel(top)));
+        this.topCard.appendChild(span('card-corner card-corner-br', cornerLabel(top)));
+        this.topCard.appendChild(span('card-value', cardLabel(top)));
+      }
+      this.topColor.className = 'color-chip color-chip-' + env.topColor;
+      this.topColor.textContent = COLOR_NAMES[env.topColor] || env.topColor;
+      this.deckCount.textContent = 'Deck ' + env.deck.length + ' · Discard ' + env.discard.length;
+
+      if (this.drawDeck) {
+        const canDraw = view.humanMode && !env.done && env.turn === 1 &&
+          !view.aiThinking && ('DRAW' in env.getOptions(1));
+        this.drawDeck.classList.toggle('can-draw', canDraw);
+        this.drawDeck.title = canDraw ? 'Click to draw a card' : 'Draw pile';
+      }
+    }
+
+    renderHands(env, view) {
+      const h0 = (env.hands && env.hands[0]) || [];
+      const h1 = (env.hands && env.hands[1]) || [];
+      this.handP0Count.textContent = env.hands ? '(' + h0.length + ')' : '';
+      this.handP1Count.textContent = env.hands ? '(' + h1.length + ')' : '';
+      this.handP0.innerHTML = '';
+      this.handP1.innerHTML = '';
+
+      h0.forEach((card, i) => {
+        const el = view.humanMode ? cardBackEl('hand-card') : cardEl(card, 'hand-card');
+        this.fanCard(el, i, h0.length, 'p0');
+        this.handP0.appendChild(el);
+      });
+
+      const playable = {};
+      let canDraw = false;
+      const myTurn = view.humanMode && env.hands && !env.done && env.turn === 1 && !view.aiThinking;
+      if (myTurn) {
+        const opts = env.getOptions(1);
+        canDraw = 'DRAW' in opts;
+        Object.keys(opts).forEach(a => opts[a].forEach(c => { playable[c.id] = a; }));
+      }
+
+      h1.forEach((card, i) => {
+        const el = cardEl(card, 'hand-card');
+        this.fanCard(el, i, h1.length, 'p1');
+        if (playable[card.id]) {
+          el.classList.add('playable');
+          el.addEventListener('click', () => view.onCardClick && view.onCardClick(card.id));
+        }
+        this.handP1.appendChild(el);
+      });
+
+      if (canDraw) {
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-draw';
+        btn.textContent = 'Draw card';
+        btn.addEventListener('click', () => view.onDraw && view.onDraw());
+        this.handP1.appendChild(btn);
+      }
+    }
+
+    fanCard(el, i, n, hand) {
+      const mid = (n - 1) / 2;
+      const offset = i - mid;
+      const bottomSeat = this.currentView && this.currentView.humanMode ? hand === 'p1' : hand === 'p0';
+      const spread = bottomSeat ? 3.2 : 4.2;
+      const arc = bottomSeat ? 1.6 : 2.4;
+      el.style.setProperty('--rot', (offset * spread).toFixed(2) + 'deg');
+      el.style.setProperty('--ty', (Math.abs(offset) * arc).toFixed(1) + 'px');
+    }
+
+    renderMessage(env, view) {
+      const moves = view.moves || [];
+      const last = moves.length ? moves[moves.length - 1] : null;
+      let text;
+      if (view.humanMode && view.aiThinking && !env.done) text = 'Agent is thinking...';
+      else if (env.done) text = view.message || '';
+      else if (last) text = describeMove(last, view.humanMode);
+      else text = view.message || '';
+      if (this.message) this.message.textContent = text;
+    }
+
+    renderQ(env, agent, view) {
+      if (this.qPanel) this.qPanel.classList.toggle('hidden', view.humanMode);
+      if (env.done) {
+        this.qState.textContent = '(Game over)';
+        this.qBadges.innerHTML = '';
+        const msg = document.createElement('div');
+        msg.className = 'q-gameover';
+        msg.textContent = 'Game over';
+        this.qBadges.appendChild(msg);
+        return;
+      }
+      let state = '(no game)';
+      let valid = [];
+      if (env.hands) {
+        if (!view.humanMode && agent.current) state = agent.current.state;
+        else state = env.getState(0);
+        valid = env.getValidActions(0);
+      }
+      this.qState.textContent = state;
+      this.qBadges.innerHTML = '';
+      ACTIONS.forEach(a => {
+        const badge = document.createElement('div');
+        const isValid = valid.indexOf(a) !== -1;
+        badge.className = 'q-badge ' + (isValid ? 'q-valid' : 'q-invalid');
+        const name = span('q-action', actionLabel(a));
+        const value = span('q-value', isValid ? agent.getQ(state, a).toFixed(2) : '–');
+        badge.appendChild(name);
+        badge.appendChild(value);
+        this.qBadges.appendChild(badge);
+      });
+    }
+
+    renderStats(agent) {
+      this.statEpisodes.textContent = agent.episodes;
+      this.statWins.textContent = agent.wins;
+      this.statLosses.textContent = agent.losses;
+      this.statWinrate.textContent = agent.episodes
+        ? ((agent.wins / agent.episodes) * 100).toFixed(1) + '%'
+        : '–';
+      this.statEpsilon.textContent = agent.epsilon.toFixed(3);
+    }
+
+    renderChart(agent) {
+      const cv = this.chart;
+      if (!cv) return;
+      const ctx = cv.getContext('2d');
+      const w = cv.width, h = cv.height;
+      const pad = { l: 32, r: 46, t: 22, b: 16 };
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#1e1333';
+      ctx.fillRect(0, 0, w, h);
+      ctx.font = '11px monospace';
+      ctx.fillStyle = '#cbb8ea';
+
+      const hist = agent.history;
+      const first = CHART_START - 1;
+      if (hist.length < CHART_START) {
+        ctx.fillText('No data yet — starts at episode ' + CHART_START +
+          ' (' + hist.length + '/' + CHART_START + ')', 12, h / 2);
+        return;
+      }
+
+      const n = hist.length;
+      const prefixWin = new Float64Array(n + 1);
+      const prefixRew = new Float64Array(n + 1);
+      for (let i = 0; i < n; i++) {
+        prefixWin[i + 1] = prefixWin[i] + hist[i].win;
+        prefixRew[i + 1] = prefixRew[i] + hist[i].reward;
+      }
+      const winFrom = i => Math.max(0, i - CHART_WINDOW + 1);
+      const winAt = i => (prefixWin[i + 1] - prefixWin[winFrom(i)]) / (i + 1 - winFrom(i));
+      const rewAt = i => (prefixRew[i + 1] - prefixRew[winFrom(i)]) / (i + 1 - winFrom(i));
+
+      const span = n - 1 - first;
+      const stride = Math.max(1, Math.floor((span || 1) / 300));
+      let rMin = Infinity, rMax = -Infinity;
+      for (let i = first; i < n; i += stride) {
+        const v = rewAt(i);
+        if (v < rMin) rMin = v;
+        if (v > rMax) rMax = v;
+      }
+      const lastV = rewAt(n - 1);
+      if (lastV < rMin) rMin = lastV;
+      if (lastV > rMax) rMax = lastV;
+      if (rMax - rMin < 1e-6) { rMin -= 1; rMax += 1; }
+      const rPad = (rMax - rMin) * 0.08;
+      rMin -= rPad;
+      rMax += rPad;
+
+      const plotW = w - pad.l - pad.r;
+      const plotH = h - pad.t - pad.b;
+      const xAt = i => pad.l + (span <= 0 ? 0 : (i - first) / span) * plotW;
+      const yWin = v => pad.t + (1 - v) * plotH;
+      const yRew = v => pad.t + (1 - (v - rMin) / (rMax - rMin)) * plotH;
+
+      ctx.strokeStyle = '#4a3570';
+      ctx.lineWidth = 1;
+      [0, 0.5, 1].forEach(v => {
+        const y = yWin(v);
+        ctx.beginPath();
+        ctx.moveTo(pad.l, y);
+        ctx.lineTo(w - pad.r, y);
+        ctx.stroke();
+      });
+
+      const plotLine = (valueAt, yAt, color) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        let started = false;
+        for (let i = first; i < n; i += stride) {
+          const x = xAt(i), y = yAt(valueAt(i));
+          if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+        }
+        if (started && (n - 1 - first) % stride !== 0 && n - 1 > first) {
+          ctx.lineTo(xAt(n - 1), yAt(valueAt(n - 1)));
+        }
+        ctx.stroke();
+      };
+
+      plotLine(rewAt, yRew, '#ffb86b');
+      plotLine(winAt, yWin, '#6ef29a');
+
+      ctx.fillStyle = '#6ef29a';
+      ctx.fillText('win rate (L)', pad.l, 13);
+      ctx.fillStyle = '#ffb86b';
+      ctx.fillText('reward (R)', pad.l + 84, 13);
+      ctx.fillStyle = '#cbb8ea';
+      ctx.fillText('from ep ' + CHART_START + ' · avg ' + CHART_WINDOW, w - pad.r - 140, 13);
+
+      ctx.fillStyle = '#6ef29a';
+      ctx.fillText('1', 8, yWin(1) + 4);
+      ctx.fillText('0.5', 4, yWin(0.5) + 4);
+      ctx.fillText('0', 8, yWin(0) + 4);
+
+      const fmt = v => (Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
+      ctx.fillStyle = '#ffb86b';
+      ctx.fillText(fmt(rMax), w - pad.r + 4, pad.t + 4);
+      ctx.fillText(fmt(rMin), w - pad.r + 4, h - pad.b + 2);
+    }
+
+    renderWildPicker(env, view) {
+      if (view.wildCardId == null || !env.hands) {
+        this.wildPicker.classList.add('hidden');
+        this.wildPicker.querySelector('.color-buttons').innerHTML = '';
+        return;
+      }
+      this.wildPicker.classList.remove('hidden');
+      const box = this.wildPicker.querySelector('.color-buttons');
+      box.innerHTML = '';
+      const colors = COLORS.slice(0, env.config.numColors);
+      colors.forEach(color => {
+        const btn = document.createElement('button');
+        btn.className = 'color-btn color-btn-' + color;
+        btn.textContent = color;
+        btn.addEventListener('click', () => view.onColorPick && view.onColorPick(color));
+        box.appendChild(btn);
+      });
+    }
+
+    renderText(view) {
+      this.statusText.textContent = view.status || '';
+      this.turnInfo.textContent = view.turnInfo || '';
+    }
+
+    renderControls(view) {
+      const disabled = !!view.turboRunning;
+      this.controls.querySelectorAll('input, select, button').forEach(el => {
+        el.disabled = disabled;
+      });
+      this.btnPlay.textContent = view.playing ? 'Pause' : 'Play';
+      this.btnResetGame.classList.toggle('hidden', !(view.humanMode && view.humanDone));
+    }
+  }
+
+  Object.assign(M, { Renderer });
+})(globalThis);
