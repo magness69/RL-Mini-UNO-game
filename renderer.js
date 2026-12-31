@@ -232,6 +232,13 @@
       return el.getBoundingClientRect();
     }
 
+    handFor(player) {
+      if (player === 0) return this.handP0;
+      if (player === 1) return this.handP1;
+      const extra = this.extraEls[player - 2];
+      return extra ? extra.hand : this.handP0;
+    }
+
     cancelFly() {
       if (this.flyTimer) clearTimeout(this.flyTimer);
       this.flyTimer = null;
@@ -245,12 +252,9 @@
       const isPlay = move.action !== 'DRAW';
       if (!isPlay && !move.drawn) return;
 
-      const srcEl = isPlay
-        ? (move.player === 0 ? this.handP0 : this.handP1)
-        : this.drawDeck;
-      const dstEl = isPlay
-        ? this.topCard
-        : (move.player === 0 ? this.handP0 : this.handP1);
+      const handEl = this.handFor(move.player);
+      const srcEl = isPlay ? handEl : this.drawDeck;
+      const dstEl = isPlay ? this.topCard : handEl;
 
       const sr = this.rect(srcEl);
       const dr = this.rect(dstEl);
