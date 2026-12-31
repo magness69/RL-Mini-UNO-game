@@ -17,7 +17,7 @@
 
 ## ✨ Features
 
-- 🎴 **Mini-Uno on a 2D card table** — animated cards, fanned hands, draw deck, discard pile and wild color picker.
+- 🎴 **Mini-Uno on a 2D card table** — animated cards, fanned hands, draw deck, discard pile, wild color picker, and 2–6 players around the table.
 - 🧠 **Three tabular algorithms** — Q-Learning, SARSA and first-visit Monte Carlo, switchable live.
 - 🎛️ **Training controls** — Play/Pause, single Step, Train 1000 and Train 10000 (chunked so the UI stays responsive).
 - 🆚 **Three opponents** — random, greedy and self-play using the live Q-table.
@@ -42,12 +42,13 @@ The agent observes a compact string state, picks a valid action ε-greedily, and
 |---|---|
 | **Colors** | `R, B, G, Y`; `numColors` (3 or 4) selects how many are in play. |
 | **Deck** | Per color: one `0`, two each of `1–4`. With `specialCards`: two `skip` and two `draw2` per color, plus 4 `wild` (`W`). Shuffled. |
+| **Players** | `numPlayers` = 2–6. Player 0 is the agent; in Play vs AI, player 1 is you and the other seats are AI. |
 | **Deal** | `handSize` (default 5) cards each; a random number card starts the discard pile and sets `topColor`; random starter. |
 | **Matching a number** | `PLAY_MATCH_COLOR` if its color equals `topColor`; otherwise `PLAY_MATCH_NUMBER` if the top card is a number with the same value. |
 | **Matching an action** | `skip` / `draw2` can be played as `PLAY_ACTION` if the color equals `topColor` or the top card has the same special type. |
 | **Wild** | Always playable as `PLAY_WILD`; it sets the new `topColor`. Defaults to the player's most common color (`favoriteColor`) unless a color is supplied. |
 | **Drawing** | If nothing is playable, the only action is `DRAW` (draw 1 card, turn passes). |
-| **Special effects** | `skip`: same player plays again. `draw2`: opponent draws 2, same player plays again. |
+| **Special effects** | Turn order is clockwise. `skip`: the next player is skipped. `draw2`: the next player draws 2 and is skipped. With 2 players this means the same player plays again. |
 | **Winning** | First player to empty their hand wins. A game reaching `maxTurns` (200) ends with `winner = null`. |
 | **Empty deck** | The discard pile is reshuffled (top card kept); if still empty, no card is drawn. |
 | **Training edge case** | `reset()` redeals until the agent gets to move (opponent cannot win before the agent's first turn). |
@@ -66,7 +67,7 @@ A string: `topColor|matchColor|matchNumber|action|wild|myBucket|oppBucket`, e.g.
 | `action` | `1` if `PLAY_ACTION` is valid, else `0`. |
 | `wild` | `1` if `PLAY_WILD` is valid, else `0`. |
 | `myBucket` | Agent's hand size, bucketed: `1`, `2-3`, `4+`. |
-| `oppBucket` | Opponent's hand size, same buckets. |
+| `oppBucket` | Smallest opponent hand size (nearest threat), same buckets. |
 
 ### Actions
 
@@ -87,7 +88,7 @@ When a play action is chosen, the concrete card is resolved automatically (prefe
 | Each agent decision (`step`) | `step` = −0.1 |
 | Agent played a card during that decision | `shed` = +0.2 |
 | Agent wins (after opponent's reply) | `win` = +10 |
-| Opponent wins (after opponent's reply) | `loss` = −10 |
+| Any opponent wins (after opponents' replies) | `loss` = −10 |
 | Game ends at `maxTurns` | neither win nor loss reward |
 
 All values live in `config.rewards` and can be edited live in the sidebar.

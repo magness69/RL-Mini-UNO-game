@@ -93,7 +93,7 @@
     endEpisode(winner, total) {
       this.episodes++;
       if (winner === 0) this.wins++;
-      if (winner === 1) this.losses++;
+      else if (winner !== null) this.losses++;
       this.history.push({ reward: total, win: winner === 0 ? 1 : 0 });
       this.epsilon = Math.max(this.config.epsilonMin, this.epsilon * this.config.epsilonDecay);
       this.current = null;

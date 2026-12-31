@@ -33,9 +33,11 @@
     if (env.done) {
       if (env.winner === 0) message = 'Agent wins';
       else if (env.winner === 1) message = humanMode ? 'You win!' : 'Opponent wins';
+      else if (env.winner !== null) message = humanMode ? 'AI ' + env.winner + ' wins' : 'Opponent wins';
       else message = 'Draw (turn limit)';
     } else if (humanMode && aiThinking) {
-      message = 'Agent is thinking...';
+      const p = env.hands ? env.turn : 0;
+      message = p === 0 ? 'Agent is thinking...' : 'AI ' + p + ' is thinking...';
     } else if (!humanMode) {
       message = env.hands
         ? 'Press Play or Step to train. Q-values update on every agent decision.'
@@ -107,11 +109,12 @@
     humanDone = true;
     if (env.winner === 1) pendingMsg = 'You win!';
     else if (env.winner === 0) pendingMsg = 'Agent wins';
+    else if (env.winner !== null) pendingMsg = 'AI ' + env.winner + ' wins';
     else pendingMsg = 'Draw (turn limit)';
   }
 
   function scheduleAiTurn() {
-    if (!humanMode || env.done || env.turn !== 0) return;
+    if (!humanMode || env.done || env.turn === 1) return;
     if (aiTimer) clearTimeout(aiTimer);
     aiThinking = true;
     aiTimer = setTimeout(() => {
@@ -121,18 +124,19 @@
   }
 
   function aiStep() {
-    if (!humanMode || env.done || env.turn !== 0) {
+    if (!humanMode || env.done || env.turn === 1) {
       aiThinking = false;
       return;
     }
-    const state = env.getState(0);
-    const valid = env.getValidActions(0);
+    const p = env.turn;
+    const state = env.getState(p);
+    const valid = env.getValidActions(p);
     const action = agent.greedy(state, valid);
-    lastMoves.push(env.play(0, action));
+    lastMoves.push(env.play(p, action));
     if (env.done) {
       aiThinking = false;
       finishHuman();
-    } else if (env.turn === 0) {
+    } else if (env.turn !== 1) {
       scheduleAiTurn();
     } else {
       aiThinking = false;
@@ -267,6 +271,13 @@
   function bindControls() {
     const cfg = env.config;
 
+    $('cfg-players').addEventListener('change', e => {
+      const v = parseInt(e.target.value, 10);
+      if (v >= 2 && v <= 6) {
+        cfg.numPlayers = v;
+        onRuleChange();
+      }
+    });
     $('cfg-colors').addEventListener('change', e => {
       cfg.numColors = parseInt(e.target.value, 10);
       onRuleChange();
@@ -354,6 +365,7 @@
 
   function syncControls() {
     const cfg = env.config;
+    $('cfg-players').value = String(cfg.numPlayers || 2);
     $('cfg-colors').value = String(cfg.numColors);
     $('cfg-specials').checked = cfg.specialCards;
     $('cfg-hand-size').value = cfg.handSize;

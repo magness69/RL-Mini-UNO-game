@@ -62,12 +62,25 @@
     return el;
   }
 
+  function playerName(p, humanMode) {
+    if (p === 0) return 'Agent';
+    if (p === 1) return humanMode ? 'You' : 'Opponent';
+    return humanMode ? 'AI ' + p : 'Opponent ' + p;
+  }
+
   function describeMove(move, humanMode) {
-    const name = move.player === 0 ? 'Agent' : (humanMode ? 'You' : 'Opponent');
+    const name = playerName(move.player, humanMode);
     if (move.action === 'DRAW') return name + ' drew a card' + (move.drawn ? '' : ' (deck empty)');
     if (move.card.type === 'wild') return name + ' played Wild';
     return name + ' played ' + COLOR_NAMES[move.card.color] + ' ' + cardName(move.card);
   }
+
+  const EXTRA_SLOTS = {
+    1: ['seat-left'],
+    2: ['seat-left', 'seat-right'],
+    3: ['seat-ul', 'seat-ur', 'seat-left'],
+    4: ['seat-ul', 'seat-ur', 'seat-ml', 'seat-mr']
+  };
 
   class Renderer {
     constructor() {
@@ -85,6 +98,8 @@
       this.plateP1 = $('plate-p1');
       this.blockP0 = $('block-p0');
       this.blockP1 = $('block-p1');
+      this.extraSeats = $('extra-seats');
+      this.extraEls = [];
       this.message = $('message');
       this.statusText = $('status-text');
       this.turnInfo = $('turn-info');
@@ -121,8 +136,6 @@
       this.currentEnv = env;
       this.currentView = view;
       this.drawHandler = view.onDraw || null;
-      if (this.p1Label) this.p1Label.textContent = view.humanMode ? 'You' : 'Opponent';
-
       if (this.lastHumanMode !== view.humanMode) {
         this.cancelFly();
         this.lastMoveKey = null;
@@ -140,7 +153,8 @@
       }
       this.lastMoveKey = key;
 
-      this.renderSeats(view);
+      this.ensureExtraSeats(env);
+      this.renderSeats(env, view);
       this.renderPlates(env);
       this.renderTop(env, view);
       this.renderHands(env, view);
@@ -158,7 +172,34 @@
         (move.card ? move.card.id : 'draw' + move.drawn);
     }
 
-    renderSeats(view) {
+    ensureExtraSeats(env) {
+      if (!this.extraSeats) return;
+      const n = env.hands ? env.hands.length : 2;
+      const want = Math.max(0, n - 2);
+      while (this.extraEls.length > want) {
+        const extra = this.extraEls.pop();
+        if (extra.block.parentNode) extra.block.parentNode.removeChild(extra.block);
+      }
+      for (let p = 2; p < n; p++) {
+        const idx = p - 2;
+        if (this.extraEls[idx]) continue;
+        const block = document.createElement('div');
+        const plate = document.createElement('div');
+        plate.className = 'name-plate';
+        const name = span('plate-name', '');
+        const count = span('hand-count', '');
+        plate.appendChild(name);
+        plate.appendChild(count);
+        const hand = document.createElement('div');
+        hand.className = 'hand hand-extra';
+        block.appendChild(plate);
+        block.appendChild(hand);
+        this.extraSeats.appendChild(block);
+        this.extraEls[idx] = { block, plate, name, count, hand };
+      }
+    }
+
+    renderSeats(env, view) {
       if (this.blockP0 && this.blockP1) {
         if (view.humanMode) {
           this.blockP0.className = 'seat seat-top seat-agent';
@@ -168,6 +209,15 @@
           this.blockP1.className = 'seat seat-top';
         }
       }
+      const n = env.hands ? env.hands.length : 2;
+      const extraCount = Math.max(0, n - 2);
+      const slots = EXTRA_SLOTS[extraCount] || [];
+      this.extraEls.forEach((extra, idx) => {
+        const p = idx + 2;
+        extra.block.className = 'seat seat-extra ' + (slots[idx] || 'seat-left');
+        extra.name.textContent = playerName(p, view.humanMode);
+      });
+      if (this.p1Label) this.p1Label.textContent = playerName(1, view.humanMode);
       const bottom = view.humanMode ? this.blockP1 : this.blockP0;
       const bottomHand = view.humanMode ? this.handP1 : this.handP0;
       if (this.message && bottom && bottom.insertBefore && this.message.parentNode !== bottom) {
@@ -209,8 +259,8 @@
       const seatCard = isPlay && move.player === (view.humanMode ? 1 : 0);
       const w0 = isPlay ? (seatCard ? 70 : 52) : 68;
       const h0 = isPlay ? w0 * 1.4 : 96;
-      const w1 = dr.width || (isPlay ? 74 : 60);
-      const h1 = dr.height || (isPlay ? 104 : 84);
+      const w1 = isPlay ? (dr.width || 74) : 58;
+      const h1 = isPlay ? (dr.height || 104) : 82;
 
       const wrap = document.createElement('div');
       wrap.className = 'fly-card';
@@ -265,6 +315,9 @@
       const active = env.hands && !env.done ? env.turn : -1;
       this.plateP0.classList.toggle('active-turn', active === 0);
       this.plateP1.classList.toggle('active-turn', active === 1);
+      this.extraEls.forEach((extra, idx) => {
+        extra.plate.classList.toggle('active-turn', active === idx + 2);
+      });
     }
 
     renderTop(env, view) {
@@ -316,18 +369,9 @@
     }
 
     renderHands(env, view) {
-      const h0 = (env.hands && env.hands[0]) || [];
-      const h1 = (env.hands && env.hands[1]) || [];
-      this.handP0Count.textContent = env.hands ? '(' + h0.length + ')' : '';
-      this.handP1Count.textContent = env.hands ? '(' + h1.length + ')' : '';
-      this.handP0.innerHTML = '';
-      this.handP1.innerHTML = '';
-
-      h0.forEach((card, i) => {
-        const el = view.humanMode ? cardBackEl('hand-card') : cardEl(card, 'hand-card');
-        this.fanCard(el, i, h0.length, 'p0');
-        this.handP0.appendChild(el);
-      });
+      const n = env.hands ? env.hands.length : 2;
+      const handEls = [this.handP0, this.handP1].concat(this.extraEls.map(e => e.hand));
+      const countEls = [this.handP0Count, this.handP1Count].concat(this.extraEls.map(e => e.count));
 
       const playable = {};
       let canDraw = false;
@@ -338,31 +382,41 @@
         Object.keys(opts).forEach(a => opts[a].forEach(c => { playable[c.id] = a; }));
       }
 
-      h1.forEach((card, i) => {
-        const el = cardEl(card, 'hand-card');
-        this.fanCard(el, i, h1.length, 'p1');
-        if (playable[card.id]) {
-          el.classList.add('playable');
-          el.addEventListener('click', () => view.onCardClick && view.onCardClick(card.id));
+      for (let p = 0; p < n; p++) {
+        const cards = (env.hands && env.hands[p]) || [];
+        const handEl = handEls[p];
+        const countEl = countEls[p];
+        if (!handEl) continue;
+        if (countEl) countEl.textContent = env.hands ? '(' + cards.length + ')' : '';
+        handEl.innerHTML = '';
+        const faceDown = view.humanMode && p !== 1;
+        cards.forEach((card, i) => {
+          const el = faceDown ? cardBackEl('hand-card') : cardEl(card, 'hand-card');
+          this.fanCard(el, i, cards.length, p);
+          if (p === 1 && playable[card.id]) {
+            el.classList.add('playable');
+            el.addEventListener('click', () => view.onCardClick && view.onCardClick(card.id));
+          }
+          handEl.appendChild(el);
+        });
+        if (p === 1 && canDraw) {
+          const btn = document.createElement('button');
+          btn.className = 'btn btn-draw';
+          btn.textContent = 'Draw card';
+          btn.addEventListener('click', () => view.onDraw && view.onDraw());
+          handEl.appendChild(btn);
         }
-        this.handP1.appendChild(el);
-      });
-
-      if (canDraw) {
-        const btn = document.createElement('button');
-        btn.className = 'btn btn-draw';
-        btn.textContent = 'Draw card';
-        btn.addEventListener('click', () => view.onDraw && view.onDraw());
-        this.handP1.appendChild(btn);
       }
     }
 
-    fanCard(el, i, n, hand) {
+    fanCard(el, i, n, player) {
       const mid = (n - 1) / 2;
       const offset = i - mid;
-      const bottomSeat = this.currentView && this.currentView.humanMode ? hand === 'p1' : hand === 'p0';
-      const spread = bottomSeat ? 3.2 : 4.2;
-      const arc = bottomSeat ? 1.6 : 2.4;
+      const human = this.currentView && this.currentView.humanMode;
+      const bottomSeat = human ? player === 1 : player === 0;
+      const extra = player >= 2;
+      const spread = extra ? 3.5 : (bottomSeat ? 3.2 : 4.2);
+      const arc = extra ? 1.6 : (bottomSeat ? 1.6 : 2.4);
       el.style.setProperty('--rot', (offset * spread).toFixed(2) + 'deg');
       el.style.setProperty('--ty', (Math.abs(offset) * arc).toFixed(1) + 'px');
     }
@@ -371,7 +425,10 @@
       const moves = view.moves || [];
       const last = moves.length ? moves[moves.length - 1] : null;
       let text;
-      if (view.humanMode && view.aiThinking && !env.done) text = 'Agent is thinking...';
+      if (view.humanMode && view.aiThinking && !env.done) {
+        const p = env.hands ? env.turn : 0;
+        text = p === 0 ? 'Agent is thinking...' : 'AI ' + p + ' is thinking...';
+      }
       else if (env.done) text = view.message || '';
       else if (last) text = describeMove(last, view.humanMode);
       else text = view.message || '';

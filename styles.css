@@ -149,6 +149,38 @@ body {
   gap: 5px;
 }
 
+.seat-extra {
+  transform: translate(-50%, -50%);
+  max-width: 40%;
+  gap: 3px;
+}
+
+.seat-left { left: 12%; top: 50%; }
+.seat-right { left: 88%; top: 50%; }
+.seat-ul { left: 24%; top: 23%; }
+.seat-ur { left: 76%; top: 23%; }
+.seat-ml { left: 11%; top: 67%; }
+.seat-mr { left: 89%; top: 67%; }
+
+.seat-extra .name-plate {
+  font-size: 7px;
+  padding: 3px 8px;
+  gap: 5px;
+}
+
+.seat-extra .hand {
+  padding: 4px 6px 2px;
+}
+
+.seat-extra .hand .card {
+  --card-w: clamp(34px, 3vw, 46px);
+  --card-h: clamp(48px, 4.2vw, 64px);
+}
+
+.seat-extra .hand .card + .card {
+  margin-left: clamp(-14px, -1.1vw, -7px);
+}
+
 .name-plate {
   display: inline-flex;
   align-items: center;
@@ -925,6 +957,16 @@ body {
   .seat-bottom .hand .card { --card-w: clamp(46px, 11.5vw, 66px); --card-h: clamp(64px, 16vw, 92px); }
   .seat-top .hand .card { --card-w: clamp(36px, 9vw, 50px); --card-h: clamp(50px, 12.5vw, 70px); }
   .seat-bottom .hand .card + .card { margin-left: clamp(-12px, -2.4vw, -6px); }
+  .seat-extra { max-width: 34%; }
+  .seat-extra .name-plate { font-size: 6px; padding: 2px 6px; }
+  .seat-extra .hand .card { --card-w: clamp(28px, 7.5vw, 40px); --card-h: clamp(40px, 10.5vw, 56px); }
+  .seat-extra .hand .card + .card { margin-left: clamp(-10px, -2.2vw, -5px); }
+  .seat-left { left: 13%; }
+  .seat-right { left: 87%; }
+  .seat-ul { left: 27%; top: 24%; }
+  .seat-ur { left: 73%; top: 24%; }
+  .seat-ml { left: 12%; top: 64%; }
+  .seat-mr { left: 88%; top: 64%; }
   .seat-top .hand .card + .card { margin-left: clamp(-9px, -1.8vw, -4px); }
 }
 

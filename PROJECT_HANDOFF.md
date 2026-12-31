@@ -8,7 +8,7 @@
 - [TODO] styles.css
 
 ## 3. Interfaces
-**config** (one shared object, `DEFAULT_CONFIG`): `numColors`(3|4), `specialCards`, `handSize`(5), `maxTurns`(200), `includeTopColor`, `opponentType`('random'|'greedy'|'self'), `algorithm`('qlearning'|'sarsa'|'mc'), `alpha`, `gamma`, `epsilon`, `epsilonDecay`, `epsilonMin`, `rewards{win,loss,step,shed}`
+**config** (one shared object, `DEFAULT_CONFIG`): `numPlayers`(2-6), `numColors`(3|4), `specialCards`, `handSize`(5), `maxTurns`(200), `includeTopColor`, `opponentType`('random'|'greedy'|'self'), `algorithm`('qlearning'|'sarsa'|'mc'), `alpha`, `gamma`, `epsilon`, `epsilonDecay`, `epsilonMin`, `rewards{win,loss,step,shed}`
 
 **Card** `{id, color:'R'|'G'|'B'|'Y'|'W', type:'num'|'skip'|'draw2'|'wild', value}`
 **Actions** `PLAY_MATCH_COLOR, PLAY_MATCH_NUMBER, PLAY_ACTION, PLAY_WILD, DRAW` (DRAW only if nothing is playable)
@@ -38,7 +38,8 @@
 
 ## 4. Edge cases
 - Empty deck reshuffles the discard; if still empty, no card is drawn
-- Skip/+2: same player plays again
+- Player 0 = agent, player 1 = human in human mode, players 2+ are AI; opponents win counts as loss for any winner != 0
+- Skip/+2: next player is skipped ((p+2)%n); with 2 players the same player plays again
 - If the opponent wins before the agent's first move, `reset()` redeals (slight bias in agent's favor)
 - Self-play uses the live Q-table (only player 0's moves train it)
 - MC uses constant alpha, not 1/N averaging

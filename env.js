@@ -2,6 +2,7 @@
   const M = (root.MiniUno = root.MiniUno || {});
 
   const DEFAULT_CONFIG = {
+    numPlayers: 2,
     numColors: 3,
     specialCards: true,
     handSize: 5,
@@ -37,6 +38,11 @@
       this.opponent = null; // (env, player) => action
     }
 
+    numPlayers() {
+      const n = Math.floor(this.config.numPlayers || 2);
+      return Math.max(2, Math.min(6, n));
+    }
+
     buildDeck() {
       const deck = [];
       let id = 0;
@@ -52,13 +58,15 @@
       return shuffle(deck);
     }
 
-    deal(starter = Math.random() < 0.5 ? 0 : 1) {
+    deal(starter = Math.floor(Math.random() * this.numPlayers())) {
+      const n = this.numPlayers();
       this.deck = this.buildDeck();
-      this.hands = [this.deck.splice(0, this.config.handSize), this.deck.splice(0, this.config.handSize)];
+      this.hands = [];
+      for (let p = 0; p < n; p++) this.hands.push(this.deck.splice(0, this.config.handSize));
       const i = this.deck.findIndex(c => c.type === 'num');
       this.discard = this.deck.splice(i, 1);
       this.topColor = this.discard[0].color;
-      this.turn = starter;
+      this.turn = Math.max(0, Math.min(n - 1, starter));
       this.turnCount = 0;
       this.done = false;
       this.winner = null;
@@ -92,8 +100,12 @@
       const o = this.getOptions(p);
       const flags = ['PLAY_MATCH_COLOR', 'PLAY_MATCH_NUMBER', 'PLAY_ACTION', 'PLAY_WILD']
         .map(a => (a in o ? 1 : 0));
+      let oppMin = Infinity;
+      for (let i = 0; i < this.hands.length; i++) {
+        if (i !== p) oppMin = Math.min(oppMin, this.hands[i].length);
+      }
       return [this.config.includeTopColor ? this.topColor : '*', ...flags,
-        bucket(this.hands[p].length), bucket(this.hands[1 - p].length)].join('|');
+        bucket(this.hands[p].length), bucket(oppMin)].join('|');
     }
 
     favoriteColor(p, skipId) {
@@ -122,9 +134,10 @@
       const cards = this.getOptions(p)[action];
       if (!cards) throw new Error('Invalid action: ' + action);
 
+      const n = this.numPlayers();
       let card = null;
       let drawn = 0;
-      let next = 1 - p;
+      let next = (p + 1) % n;
 
       if (action === 'DRAW') {
         drawn = this.drawCards(p, 1);
@@ -140,10 +153,10 @@
           this.done = true;
           this.winner = p;
         } else if (card.type === 'skip') {
-          next = p;
+          next = (p + 2) % n;
         } else if (card.type === 'draw2') {
-          drawn = this.drawCards(1 - p, 2);
-          next = p;
+          drawn = this.drawCards((p + 1) % n, 2);
+          next = (p + 2) % n;
         }
       }
 
@@ -154,10 +167,11 @@
     }
 
     runOpponent(log) {
-      while (!this.done && this.turn === 1) {
-        const valid = this.getValidActions(1);
-        const a = this.opponent ? this.opponent(this, 1) : valid[Math.floor(Math.random() * valid.length)];
-        log.push(this.play(1, a));
+      while (!this.done && this.turn !== 0) {
+        const p = this.turn;
+        const valid = this.getValidActions(p);
+        const a = this.opponent ? this.opponent(this, p) : valid[Math.floor(Math.random() * valid.length)];
+        log.push(this.play(p, a));
       }
     }
 
@@ -176,7 +190,7 @@
       let reward = r.step + (log[0].card ? r.shed : 0);
       this.runOpponent(log);
       if (this.winner === 0) reward += r.win;
-      if (this.winner === 1) reward += r.loss;
+      else if (this.winner !== null) reward += r.loss;
       return {
         state: this.getState(0),
         reward,
