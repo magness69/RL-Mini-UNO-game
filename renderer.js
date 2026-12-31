@@ -200,23 +200,38 @@
     }
 
     renderSeats(env, view) {
-      if (this.blockP0 && this.blockP1) {
-        if (view.humanMode) {
-          this.blockP0.className = 'seat seat-top seat-agent';
-          this.blockP1.className = 'seat seat-bottom seat-human';
-        } else {
-          this.blockP0.className = 'seat seat-bottom seat-agent';
-          this.blockP1.className = 'seat seat-top';
-        }
-      }
       const n = env.hands ? env.hands.length : 2;
-      const extraCount = Math.max(0, n - 2);
-      const slots = EXTRA_SLOTS[extraCount] || [];
+      const bottomPlayer = view.humanMode ? 1 : 0;
+      const stepDeg = 360 / n;
+
+      const refs = [];
+      if (this.blockP0) refs[0] = { block: this.blockP0 };
+      if (this.blockP1) refs[1] = { block: this.blockP1 };
       this.extraEls.forEach((extra, idx) => {
         const p = idx + 2;
-        extra.block.className = 'seat seat-extra ' + (slots[idx] || 'seat-left');
         extra.name.textContent = playerName(p, view.humanMode);
+        refs[p] = { block: extra.block };
       });
+
+      for (let p = 0; p < n; p++) {
+        if (!refs[p]) continue;
+        const block = refs[p].block;
+        if (p === bottomPlayer) {
+          block.className = 'seat seat-bottom ' + (view.humanMode ? 'seat-human' : 'seat-agent');
+          block.style.left = '';
+          block.style.top = '';
+          block.style.transform = '';
+        } else {
+          block.className = 'seat seat-top seat-extra ' + (p === 0 ? 'seat-agent' : (p === 1 ? 'seat-human' : ''));
+          const angle = (180 + ((p - bottomPlayer + n) % n) * stepDeg) * Math.PI / 180;
+          const x = 50 + 35 * Math.sin(angle);
+          const y = 50 - 40 * Math.cos(angle);
+          block.style.left = x.toFixed(2) + '%';
+          block.style.top = y.toFixed(2) + '%';
+          block.style.transform = 'translate(-50%, -50%)';
+        }
+      }
+
       if (this.p1Label) this.p1Label.textContent = playerName(1, view.humanMode);
       const bottom = view.humanMode ? this.blockP1 : this.blockP0;
       const bottomHand = view.humanMode ? this.handP1 : this.handP0;
