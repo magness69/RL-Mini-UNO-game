@@ -123,6 +123,10 @@
       this.lastHumanMode = null;
       this.flyEl = null;
       this.flyTimer = null;
+      this.flyEls = [];
+      this.flyTimers = [];
+      this.drawPending = null;
+      this.arrive = null;
       this.flyingPlay = false;
       this.flyingCardId = null;
       this.currentEnv = null;
@@ -260,8 +264,16 @@
     cancelFly() {
       if (this.flyTimer) clearTimeout(this.flyTimer);
       this.flyTimer = null;
+      (this.flyTimers || []).forEach(t => clearTimeout(t));
+      this.flyTimers = [];
       if (this.flyEl && this.flyEl.parentNode) this.flyEl.parentNode.removeChild(this.flyEl);
       this.flyEl = null;
+      (this.flyEls || []).forEach(el => {
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+      });
+      this.flyEls = [];
+      this.drawPending = null;
+      this.arrive = null;
       this.flyingPlay = false;
       this.flyingCardId = null;
     }
@@ -271,35 +283,25 @@
       if (!isPlay && !move.drawn) return;
 
       const handEl = this.handFor(move.player);
-      const srcEl = isPlay ? handEl : this.drawDeck;
-      const dstEl = isPlay ? this.topCard : handEl;
-
-      const sr = this.rect(srcEl);
-      const dr = this.rect(dstEl);
+      const sr = this.rect(isPlay ? handEl : this.drawDeck);
+      const dr = this.rect(isPlay ? this.topCard : handEl);
       if ((!sr.width || !sr.height) && (!dr.width || !dr.height)) return;
 
-      const seatCard = isPlay && move.player === (view.humanMode ? 1 : 0);
-      const w0 = isPlay ? (seatCard ? 70 : 52) : 68;
-      const h0 = isPlay ? w0 * 1.4 : 96;
-      const w1 = isPlay ? (dr.width || 74) : 58;
-      const h1 = isPlay ? (dr.height || 104) : 82;
+      if (!isPlay) {
+        this.startDrawFly(move, handEl, sr, dr);
+        return;
+      }
 
-      const wrap = document.createElement('div');
-      wrap.className = 'fly-card';
-      wrap.style.setProperty('--card-w', w0 + 'px');
-      wrap.style.setProperty('--card-h', h0 + 'px');
-      wrap.style.width = w0 + 'px';
-      wrap.style.height = h0 + 'px';
-      wrap.style.left = (sr.left + sr.width / 2) + 'px';
-      wrap.style.top = (sr.top + sr.height / 2) + 'px';
+      const isBottom = move.player === (view.humanMode ? 1 : 0);
+      const w0 = isBottom ? 70 : 52;
+      const h0 = w0 * 1.4;
+      const w1 = dr.width || 74;
+      const h1 = dr.height || 104;
 
-      const card = isPlay ? cardEl(move.card) : cardBackEl();
-      card.classList.add('fly-card-inner');
-      wrap.appendChild(card);
-      document.body.appendChild(wrap);
+      const wrap = this.createFlyEl('fly-card fly-play', move.card || null, sr, w0, h0);
       this.flyEl = wrap;
-      this.flyingPlay = isPlay;
-      this.flyingCardId = isPlay && move.card ? move.card.id : null;
+      this.flyingPlay = true;
+      this.flyingCardId = move.card ? move.card.id : null;
 
       const tx = dr.left + dr.width / 2;
       const ty = dr.top + dr.height / 2;
@@ -331,6 +333,88 @@
           }
         }
       }, FLY_MS + 20);
+    }
+
+    createFlyEl(className, cardData, sr, w, h) {
+      const wrap = document.createElement('div');
+      wrap.className = className;
+      wrap.style.setProperty('--card-w', w + 'px');
+      wrap.style.setProperty('--card-h', h + 'px');
+      wrap.style.width = w + 'px';
+      wrap.style.height = h + 'px';
+      wrap.style.left = (sr.left + sr.width / 2) + 'px';
+      wrap.style.top = (sr.top + sr.height / 2) + 'px';
+
+      const card = cardData ? cardEl(cardData) : cardBackEl();
+      card.classList.add('fly-card-inner');
+      wrap.appendChild(card);
+      document.body.appendChild(wrap);
+      return wrap;
+    }
+
+    startDrawFly(move, handEl, sr, dr) {
+      const count = move.drawn;
+      const player = move.player;
+      const view = this.currentView || {};
+      const isBottom = player === (view.humanMode ? 1 : 0);
+      const isExtra = player >= 2;
+      const w0 = Math.min(72, Math.max(48, sr.width || 64));
+      const h0 = w0 * 1.42;
+      const w1 = isBottom ? 58 : (isExtra ? 40 : 46);
+      const h1 = isBottom ? 82 : (isExtra ? 56 : 64);
+      const tx = dr.left + dr.width / 2;
+      const ty = dr.top + dr.height / 2;
+
+      const DUR = 460;
+      const stagger = count > 1 ? Math.min(125, 350 / (count - 1)) : 0;
+
+      this.drawPending = { player, remaining: count, total: count };
+
+      for (let i = 0; i < count; i++) {
+        const delay = i * stagger;
+        const timer = setTimeout(() => {
+          if (!this.drawPending || this.drawPending.player !== player) return;
+          const wrap = this.createFlyEl('fly-card fly-draw', null, sr, w0, h0);
+          wrap.style.setProperty('--fly-ms', (DUR / 1000) + 's');
+          wrap.style.setProperty('--fly-rot', (i % 2 ? 8 : -8) + 'deg');
+          wrap.style.setProperty('--fly-from', (i % 2 ? 5 : -5) + 'deg');
+          this.flyEls.push(wrap);
+
+          const raf = root.requestAnimationFrame || (fn => fn());
+          raf(() => {
+            if (!wrap.parentNode) return;
+            wrap.classList.add('flying');
+            wrap.style.left = tx + 'px';
+            wrap.style.top = ty + 'px';
+            wrap.style.width = w1 + 'px';
+            wrap.style.height = h1 + 'px';
+            wrap.style.setProperty('--card-w', w1 + 'px');
+            wrap.style.setProperty('--card-h', h1 + 'px');
+          });
+
+          const landTimer = setTimeout(() => {
+            if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+            this.flyEls = this.flyEls.filter(el => el !== wrap);
+            this.landDraw(player);
+          }, DUR + 20);
+          this.flyTimers.push(landTimer);
+        }, delay);
+        this.flyTimers.push(timer);
+      }
+    }
+
+    landDraw(player) {
+      if (!this.drawPending || this.drawPending.player !== player) return;
+      this.drawPending.remaining = Math.max(0, this.drawPending.remaining - 1);
+      const env = this.currentEnv;
+      const view = this.currentView;
+      if (env && view && env.hands && env.hands[player]) {
+        const idx = env.hands[player].length - this.drawPending.remaining - 1;
+        this.arrive = { player, index: idx };
+        this.renderHands(env, view);
+        this.arrive = null;
+      }
+      if (this.drawPending && this.drawPending.remaining <= 0) this.drawPending = null;
     }
 
     renderPlates(env) {
@@ -409,12 +493,22 @@
         const handEl = handEls[p];
         const countEl = countEls[p];
         if (!handEl) continue;
-        if (countEl) countEl.textContent = env.hands ? '(' + cards.length + ')' : '';
+        const pending = this.drawPending && this.drawPending.player === p
+          ? Math.min(this.drawPending.remaining, cards.length) : 0;
+        const shown = cards.length - pending;
+        if (countEl) countEl.textContent = env.hands ? '(' + shown + ')' : '';
         handEl.innerHTML = '';
         const faceDown = view.humanMode && p !== 1;
         cards.forEach((card, i) => {
+          if (i >= shown) return;
           const el = faceDown ? cardBackEl('hand-card') : cardEl(card, 'hand-card');
           this.fanCard(el, i, cards.length, p);
+          if (this.arrive && this.arrive.player === p && this.arrive.index === i) {
+            el.classList.add('card-arrive');
+            if (el.addEventListener) {
+              el.addEventListener('animationend', () => el.classList.remove('card-arrive'), { once: true });
+            }
+          }
           if (p === 1 && playable[card.id]) {
             el.classList.add('playable');
             el.addEventListener('click', () => view.onCardClick && view.onCardClick(card.id));
