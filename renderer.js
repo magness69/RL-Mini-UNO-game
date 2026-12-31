@@ -70,7 +70,10 @@
 
   function describeMove(move, humanMode) {
     const name = playerName(move.player, humanMode);
-    if (move.action === 'DRAW') return name + ' drew a card' + (move.drawn ? '' : ' (deck empty)');
+    if (move.action === 'DRAW') {
+      if (!move.drawn) return name + ' drew a card (deck empty)';
+      return name + ' drew ' + move.drawn + ' card' + (move.drawn === 1 ? '' : 's');
+    }
     if (move.card.type === 'wild') return name + ' played Wild';
     return name + ' played ' + COLOR_NAMES[move.card.color] + ' ' + cardName(move.card);
   }

@@ -47,8 +47,8 @@ The agent observes a compact string state, picks a valid action ε-greedily, and
 | **Matching a number** | `PLAY_MATCH_COLOR` if its color equals `topColor`; otherwise `PLAY_MATCH_NUMBER` if the top card is a number with the same value. |
 | **Matching an action** | `skip` / `draw2` can be played as `PLAY_ACTION` if the color equals `topColor` or the top card has the same special type. |
 | **Wild** | Always playable as `PLAY_WILD`; it sets the new `topColor`. Defaults to the player's most common color (`favoriteColor`) unless a color is supplied. |
-| **Drawing** | If nothing is playable, the only action is `DRAW` (draw 1 card, turn passes). |
-| **Special effects** | Turn order is clockwise. `skip`: the next player is skipped. `draw2`: the next player draws 2 and is skipped. With 2 players this means the same player plays again. |
+| **Drawing** | If nothing is playable, the only action is `DRAW` (draw 1 card, turn passes). While a `draw2` stack is pending, `DRAW` takes the full accumulated penalty instead. |
+| **Special effects** | Turn order follows the seats clockwise. `skip`: the next player is skipped. `draw2`: the next player is under threat and may stack another `draw2`; if they cannot, they draw the accumulated total (2 per stacked card) and lose their turn. With 2 players, drawing the penalty returns the turn to the player who played the `draw2`. |
 | **Winning** | First player to empty their hand wins. A game reaching `maxTurns` (200) ends with `winner = null`. |
 | **Empty deck** | The discard pile is reshuffled (top card kept); if still empty, no card is drawn. |
 | **Training edge case** | `reset()` redeals until the agent gets to move (opponent cannot win before the agent's first turn). |

@@ -39,7 +39,7 @@
 ## 4. Edge cases
 - Empty deck reshuffles the discard; if still empty, no card is drawn
 - Player 0 = agent, player 1 = human in human mode, players 2+ are AI; opponents win counts as loss for any winner != 0
-- Skip/+2: next player is skipped ((p+2)%n); with 2 players the same player plays again
+- Skip: next player is skipped ((p+2)%n). +2: stacking — `pendingDraw` accumulates 2 per stacked draw2; next player either stacks another draw2 or draws the full pending amount and loses the turn. With 2 players this returns the turn to the +2 player as before
 - If the opponent wins before the agent's first move, `reset()` redeals (slight bias in agent's favor)
 - Self-play uses the live Q-table (only player 0's moves train it)
 - MC uses constant alpha, not 1/N averaging

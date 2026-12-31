@@ -36,6 +36,7 @@
       this.config = { ...DEFAULT_CONFIG, ...config,
         rewards: { ...DEFAULT_CONFIG.rewards, ...config.rewards } };
       this.opponent = null; // (env, player) => action
+      this.pendingDraw = 0;
     }
 
     numPlayers() {
@@ -67,6 +68,7 @@
       this.discard = this.deck.splice(i, 1);
       this.topColor = this.discard[0].color;
       this.turn = Math.max(0, Math.min(n - 1, starter));
+      this.pendingDraw = 0;
       this.turnCount = 0;
       this.done = false;
       this.winner = null;
@@ -78,6 +80,12 @@
     getOptions(p = 0) {
       const top = this.top;
       const groups = {};
+      if (this.pendingDraw > 0) {
+        const stack = this.hands[p].filter(c => c.type === 'draw2');
+        if (stack.length) groups.PLAY_ACTION = stack;
+        else groups.DRAW = [];
+        return groups;
+      }
       for (const c of this.hands[p]) {
         let a = null;
         if (c.type === 'wild') a = 'PLAY_WILD';
@@ -140,7 +148,12 @@
       let next = (p + 1) % n;
 
       if (action === 'DRAW') {
-        drawn = this.drawCards(p, 1);
+        if (this.pendingDraw > 0) {
+          drawn = this.drawCards(p, this.pendingDraw);
+          this.pendingDraw = 0;
+        } else {
+          drawn = this.drawCards(p, 1);
+        }
       } else {
         const same = c => this.hands[p].filter(x => x.color === c.color).length;
         card = cards.find(c => c.id === opts.cardId) ||
@@ -155,8 +168,8 @@
         } else if (card.type === 'skip') {
           next = (p + 2) % n;
         } else if (card.type === 'draw2') {
-          drawn = this.drawCards((p + 1) % n, 2);
-          next = (p + 2) % n;
+          this.pendingDraw += 2;
+          next = (p + 1) % n;
         }
       }
 
