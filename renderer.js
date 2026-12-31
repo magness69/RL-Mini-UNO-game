@@ -132,6 +132,16 @@
       this.currentEnv = null;
       this.currentView = null;
       this.drawHandler = null;
+      this.endScreen = $('end-screen');
+      this.endConfetti = $('end-confetti');
+      this.endCards = $('end-cards');
+      this.endKicker = $('end-kicker');
+      this.endTitle = $('end-title');
+      this.endSubtitle = $('end-subtitle');
+      this.endTimer = null;
+      this.endKind = null;
+      this.endShown = false;
+      this.endDismissed = false;
       if (this.drawDeck) {
         this.drawDeck.addEventListener('click', () => {
           if (this.drawDeck.classList.contains('can-draw') && this.drawHandler) this.drawHandler();
@@ -172,6 +182,125 @@
       this.renderWildPicker(env, view);
       this.renderText(view);
       this.renderControls(view);
+      this.renderEndScreen(env, view);
+    }
+
+    /* Win / lose end screen */
+
+    hideEnd() {
+      if (this.endTimer) clearTimeout(this.endTimer);
+      this.endTimer = null;
+      this.endShown = false;
+      this.endKind = null;
+      this.endDismissed = false;
+      if (this.endScreen) {
+        this.endScreen.classList.add('hidden');
+        this.endScreen.classList.remove('show', 'end-win', 'end-lose', 'end-draw');
+      }
+      if (this.endConfetti) this.endConfetti.innerHTML = '';
+      if (this.endCards) this.endCards.innerHTML = '';
+      if (this.endKicker) this.endKicker.textContent = '';
+      if (this.endTitle) this.endTitle.textContent = '';
+      if (this.endSubtitle) this.endSubtitle.textContent = '';
+    }
+
+    dismissEnd() {
+      if (this.endTimer) clearTimeout(this.endTimer);
+      this.endTimer = null;
+      this.endDismissed = true;
+      if (this.endScreen) {
+        this.endScreen.classList.add('hidden');
+        this.endScreen.classList.remove('show');
+      }
+    }
+
+    renderEndScreen(env, view) {
+      if (!this.endScreen) return;
+      const active = !!(view.humanMode && env.done && view.humanDone);
+      if (!active) {
+        if (this.endShown || this.endTimer || this.endKind || this.endDismissed || !this.endScreen.classList.contains('hidden')) {
+          this.hideEnd();
+        }
+        return;
+      }
+      if (this.endDismissed || this.endShown || this.endTimer) return;
+      const won = env.winner === 1;
+      const draw = env.winner === null;
+      const kind = draw ? 'draw' : (won ? 'win' : 'lose');
+      this.endKind = kind;
+      this.endTimer = setTimeout(() => {
+        this.endTimer = null;
+        const v = this.currentView;
+        const e = this.currentEnv;
+        if (!v || !e || !v.humanMode || !e.done || !v.humanDone) return;
+        if (this.endDismissed) return;
+        this.showEnd(kind, e);
+      }, 560);
+    }
+
+    showEnd(kind, env) {
+      if (!this.endScreen) return;
+      const sc = this.endScreen;
+      sc.classList.remove('hidden', 'end-win', 'end-lose', 'end-draw');
+      sc.classList.add('end-' + kind);
+
+      if (this.endCards) {
+        this.endCards.innerHTML = '';
+        const glyph = kind === 'win' ? 'W' : (kind === 'draw' ? '=' : 'L');
+        for (let i = 0; i < 5; i++) {
+          const slot = document.createElement('div');
+          slot.className = 'end-card-slot slot-' + i;
+          slot.style.setProperty('--slot-rot', ((i - 2) * 12) + 'deg');
+          slot.style.setProperty('--slot-y', (Math.abs(i - 2) * 9) + 'px');
+          slot.style.setProperty('--slot-delay', (0.16 + i * 0.08) + 's');
+          const card = document.createElement('div');
+          card.className = 'card card-back end-card';
+          card.appendChild(span('card-value', glyph));
+          slot.appendChild(card);
+          this.endCards.appendChild(slot);
+        }
+      }
+
+      if (this.endConfetti) {
+        this.endConfetti.innerHTML = '';
+        if (kind === 'win') {
+          const colors = ['#ffd166', '#ff5d6c', '#3f8cff', '#3fe0a0', '#b76eff', '#ffe9b0'];
+          for (let i = 0; i < 26; i++) {
+            const piece = document.createElement('span');
+            piece.className = 'confetti-piece';
+            piece.style.setProperty('--x', ((i * 37) % 100) + '%');
+            piece.style.setProperty('--c', colors[i % colors.length]);
+            piece.style.setProperty('--d', (2.4 + (i % 5) * 0.35) + 's');
+            piece.style.setProperty('--delay', ((i * 0.17) % 2.4) + 's');
+            piece.style.setProperty('--dx', (((i * 23) % 80) - 40) + 'px');
+            this.endConfetti.appendChild(piece);
+          }
+        }
+      }
+
+      if (this.endKicker) {
+        this.endKicker.textContent = kind === 'win' ? 'VICTORY' : (kind === 'draw' ? 'DRAW' : 'DEFEAT');
+      }
+      if (this.endTitle) {
+        this.endTitle.textContent = kind === 'win' ? 'YOU WIN!' : (kind === 'draw' ? "IT'S A DRAW" : 'YOU LOSE');
+      }
+      if (this.endSubtitle) {
+        if (kind === 'win') {
+          this.endSubtitle.textContent = 'You emptied your hand first. The table is yours!';
+        } else if (kind === 'draw') {
+          this.endSubtitle.textContent = 'Nobody emptied their hand before the turn limit.';
+        } else {
+          const w = env.winner;
+          const who = w === 0 ? 'The Agent' : (w !== null ? 'AI ' + w : 'Your opponent');
+          this.endSubtitle.textContent = who + ' emptied their hand first. Run it back?';
+        }
+      }
+
+      // Restart entrance animations cleanly
+      sc.classList.remove('show');
+      if (sc.offsetWidth) { void sc.offsetWidth; }
+      sc.classList.add('show');
+      this.endShown = true;
     }
 
     moveKey(env, move) {

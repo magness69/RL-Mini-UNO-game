@@ -361,6 +361,14 @@
         newHumanGame();
       }
     });
+    const endAgain = $('btn-end-again');
+    if (endAgain) endAgain.addEventListener('click', () => {
+      if (humanMode) newHumanGame();
+    });
+    const endClose = $('btn-end-close');
+    if (endClose) endClose.addEventListener('click', () => {
+      if (renderer.dismissEnd) renderer.dismissEnd();
+    });
   }
 
   function syncControls() {
